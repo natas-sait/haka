@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Анализ тональности отзывов</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Анализ тональности русскоязычных отзывов</h1>
+            <p class="subtitle">Департамент информационных технологий Москвы</p>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab-button active" onclick="switchTab('predict')">Предсказание</button>
+            <button class="tab-button" onclick="switchTab('evaluate')">Оценка качества</button>
+            <button class="tab-button" onclick="switchTab('visualize')">Визуализация</button>
+        </nav>
+
+        <!-- Вкладка предсказания -->
+        <div id="predict-tab" class="tab-content active">
+            <div class="upload-section">
+                <h2>Загрузка CSV файла для анализа</h2>
+                <div class="upload-area" id="upload-area" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)">
+                    <input type="file" id="file-input" accept=".csv" style="display: none;" onchange="handleFileSelect(event)">
+                    <div class="upload-content">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <p>Перетащите CSV файл сюда или <button class="link-button" onclick="document.getElementById('file-input').click()">выберите файл</button></p>
+                        <p class="hint">Файл должен содержать колонки: ID, text, src (опционально)</p>
+                    </div>
+                </div>
+                <div id="file-info" class="file-info" style="display: none;"></div>
+            </div>
+
+            <div id="loading" class="loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>Обработка файла...</p>
+            </div>
+
+            <div id="results-section" class="results-section" style="display: none;">
+                <h2>Результаты анализа</h2>
+                <div class="stats-bar">
+                    <div class="stat-item">
+                        <span class="stat-label">Всего отзывов:</span>
+                        <span class="stat-value" id="total-count">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Отрицательных (0):</span>
+                        <span class="stat-value negative" id="count-0">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Нейтральных (1):</span>
+                        <span class="stat-value neutral" id="count-1">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Положительных (2):</span>
+                        <span class="stat-value positive" id="count-2">0</span>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <input type="text" id="search-input" placeholder="Поиск по тексту..." oninput="filterTable()">
+                    <select id="filter-sentiment" onchange="filterTable()">
+                        <option value="">Все тональности</option>
+                        <option value="0">Отрицательная (0)</option>
+                        <option value="1">Нейтральная (1)</option>
+                        <option value="2">Положительная (2)</option>
+                    </select>
+                    <select id="filter-src" onchange="filterTable()">
+                        <option value="">Все источники</option>
+                    </select>
+                    <button class="btn-primary" onclick="downloadResults()">Скачать результаты (CSV)</button>
+                </div>
+
+                <div class="table-container">
+                    <table id="results-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Текст</th>
+                                <th>Источник</th>
+                                <th>Тональность</th>
+                                <th>Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Вкладка оценки качества -->
+        <div id="evaluate-tab" class="tab-content">
+            <h2>Оценка качества модели</h2>
+            <div class="upload-section">
+                <div class="upload-pair">
+                    <div class="upload-item">
+                        <label>Файл с предсказаниями (CSV с колонкой pred_label):</label>
+                        <input type="file" id="predictions-file" accept=".csv" onchange="handleEvaluateFile('predictions')">
+                        <div id="predictions-file-info" class="file-info-small"></div>
+                    </div>
+                    <div class="upload-item">
+                        <label>Валидационный файл (CSV с колонкой label):</label>
+                        <input type="file" id="validation-file" accept=".csv" onchange="handleEvaluateFile('validation')">
+                        <div id="validation-file-info" class="file-info-small"></div>
+                    </div>
+                </div>
+                <button class="btn-primary" onclick="evaluateModel()" id="evaluate-btn" disabled>Вычислить macro-F1</button>
+            </div>
+
+            <div id="evaluate-results" class="evaluate-results" style="display: none;">
+                <h3>Результаты оценки</h3>
+                <div class="metric-card">
+                    <div class="metric-label">Macro-F1 Score</div>
+                    <div class="metric-value" id="macro-f1-value">0.0000</div>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric-item">
+                        <span class="metric-label-small">F1 для класса 0 (отрицательная):</span>
+                        <span class="metric-value-small" id="f1-0">0.0000</span>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label-small">F1 для класса 1 (нейтральная):</span>
+                        <span class="metric-value-small" id="f1-1">0.0000</span>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label-small">F1 для класса 2 (положительная):</span>
+                        <span class="metric-value-small" id="f1-2">0.0000</span>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label-small">Количество образцов:</span>
+                        <span class="metric-value-small" id="num-samples">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Вкладка визуализации -->
+        <div id="visualize-tab" class="tab-content">
+            <h2>Визуализация результатов</h2>
+            <div id="visualize-placeholder" class="visualize-placeholder">
+                <p>Сначала выполните анализ на вкладке "Предсказание", чтобы увидеть визуализации</p>
+            </div>
+            <div id="charts-container" style="display: none;">
+                <div class="chart-container">
+                    <h3>Распределение тональностей</h3>
+                    <canvas id="distribution-chart"></canvas>
+                </div>
+                <div class="chart-container">
+                    <h3>Распределение по источникам</h3>
+                    <canvas id="source-chart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+
